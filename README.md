@@ -22,7 +22,8 @@ MicRing draws your Discord avatar in a small circle on the taskbar of your secon
 - Stays on top of the taskbar, never takes focus, has no taskbar button.
 - Hides while something runs full screen on that monitor.
 - Drag it anywhere with the mouse; the position is kept. Right-click for the menu: monitor, *Next to the clock*, size, *Start with Windows*, authorize again, Discord app, language, exit.
-- One small EXE, no installation, no runtime to download. English and Romanian.
+- One small EXE (about 0.5 MB), no installation, no runtime to download. English and Romanian.
+- Light: about 3 MB of private memory, 11 threads, no CPU while nothing changes. Written in Rust since 2.0.0; version 1.0.0 was C# (.NET Framework) and needed about 39 MB and 19 threads.
 
 ## Setup (once)
 
@@ -47,17 +48,20 @@ That is all. The token is renewed by itself; if Discord ever forgets it, right-c
 
 | File | Does |
 |---|---|
-| [`src/IpcConnection.cs`](src/IpcConnection.cs) | Discord's local pipe: frames `[opcode int32][length int32][JSON]`, answers pings |
-| [`src/DiscordSession.cs`](src/DiscordSession.cs) | Handshake, `AUTHORIZE` → token → `AUTHENTICATE`, `GET_VOICE_SETTINGS` + `VOICE_SETTINGS_UPDATE` (mute/deaf), `VOICE_CHANNEL_SELECT` + `GET_SELECTED_VOICE_CHANNEL`, `SPEAKING_START`/`STOP` and `VOICE_STATE_UPDATE` on the channel |
-| [`src/OAuth.cs`](src/OAuth.cs) | Code → token and token refresh at `discord.com/api/oauth2/token` (TLS 1.2) |
-| [`src/Overlay.cs`](src/Overlay.cs) | The layered, topmost, no-activate window; z-order check every 250 ms (back on top after a taskbar click, hidden under full-screen windows); drag; menu |
-| [`src/TaskbarLocator.cs`](src/TaskbarLocator.cs) | Finds `Shell_SecondaryTrayWnd` and the clock on it through UI Automation (estimate if that fails) |
-| [`src/RingArt.cs`](src/RingArt.cs) | Draws the circle, ring and badges, sized from the taskbar height (so it follows the monitor's DPI) |
-| [`src/SecretStore.cs`](src/SecretStore.cs) | DPAPI-encrypted secret and tokens |
+| [`src/ipc.rs`](src/ipc.rs) | Discord's local pipe (overlapped I/O): frames `[opcode int32][length int32][JSON]`, answers pings |
+| [`src/session.rs`](src/session.rs) | Handshake, `AUTHORIZE` → token → `AUTHENTICATE`, `GET_VOICE_SETTINGS` + `VOICE_SETTINGS_UPDATE` (mute/deaf), `VOICE_CHANNEL_SELECT` + `GET_SELECTED_VOICE_CHANNEL`, `SPEAKING_START`/`STOP` and `VOICE_STATE_UPDATE` on the channel |
+| [`src/oauth.rs`](src/oauth.rs), [`src/http.rs`](src/http.rs) | Code → token and token refresh at `discord.com/api/oauth2/token`, through WinHTTP |
+| [`src/overlay.rs`](src/overlay.rs) | The layered, topmost, no-activate window; z-order check every 250 ms (back on top after a taskbar click, hidden under full-screen windows); drag; menu; *Start with Windows* |
+| [`src/taskbar.rs`](src/taskbar.rs) | Finds `Shell_SecondaryTrayWnd` and the clock on it through UI Automation (estimate if that fails); asks again only when the minute changes |
+| [`src/art.rs`](src/art.rs), [`src/gdip.rs`](src/gdip.rs) | Draws the circle, ring and badges with GDI+, sized from the taskbar height (so it follows the monitor's DPI) |
+| [`src/secrets.rs`](src/secrets.rs), [`src/settings.rs`](src/settings.rs) | DPAPI-encrypted secret and tokens; `settings.ini` (same files as 1.0.0, so upgrading keeps your setup) |
+| [`src/setup.rs`](src/setup.rs) | The Client ID / Client Secret window |
 
 ## Build
 
-Run `build.cmd`. It uses the C# compiler that ships with Windows (.NET Framework 4.8) and writes `bin\MicRing.exe`. Nothing to install.
+Needs [Rust](https://rustup.rs) (the `x86_64-pc-windows-gnu` or `-msvc` toolchain). Run `build.cmd`: it runs `cargo build --release`, then [`tools/stamp.rs`](tools/stamp.rs) puts the icon, the manifest (per-monitor DPI, common controls 6) and the version info into `bin\MicRing.exe`.
+
+`windows-sys` stays on 0.60 on purpose: newer versions link through `raw-dylib`, which on the GNU toolchain needs `dlltool` and an assembler that rustup does not ship.
 
 Test switches (no Discord credentials needed):
 
@@ -66,7 +70,9 @@ Test switches (no Discord credentials needed):
 | `--render-test <folder>` | every state as PNG, on dark and light taskbars, 100 % and 150 % |
 | `--demo <state\|cycle> [--monitor main\|second] [--exit-after <s>] [--report <file>]` | the real window on the taskbar with a fixed state; states: `offline setup away away-muted idle speaking muted deafened` |
 | `--ipc-test <file>` | opens Discord's pipe and sends a handshake with an invalid client id (Discord answers close 4000) |
-| `--session-test <file> --pipe-prefix <p> --token-url <url> [--seconds <s>]` | runs the whole Discord session against [`tools/FakeDiscord.cs`](tools/FakeDiscord.cs), a stand-in for the Discord client and its token endpoint: authorize, token, speaking, mute, deafen, server mute, leave, reconnect with a refreshed token |
+| `--session-test <file> --pipe-prefix <p> --token-url <url> --data <folder> [--seconds <s>] [--wrong-secret]` | runs the whole Discord session against [`tools/FakeDiscord.cs`](tools/FakeDiscord.cs), a stand-in for the Discord client and its token endpoint: authorize, token, speaking, mute, deafen, server mute, leave, reconnect with a refreshed token |
 | `--data <folder>` | use this folder instead of `%APPDATA%\MicRing` |
 
-FakeDiscord: `csc /r:System.Web.Extensions.dll tools\FakeDiscord.cs`, then `FakeDiscord.exe micring-fake-ipc- 47811 fake.log` and `MicRing.exe --session-test out.txt --pipe-prefix micring-fake-ipc- --token-url http://127.0.0.1:47811/api/oauth2/token --data test-data`.
+`--wrong-secret` makes FakeDiscord refuse the Client Secret, to check the message MicRing shows.
+
+FakeDiscord is a small C# program: compile it with the compiler that ships with Windows, `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe /r:System.Web.Extensions.dll tools\FakeDiscord.cs`, then run `FakeDiscord.exe micring-fake-ipc- 47811 fake.log` and `MicRing.exe --session-test out.txt --pipe-prefix micring-fake-ipc- --token-url http://127.0.0.1:47811/api/oauth2/token --data test-data`.
