@@ -264,7 +264,7 @@ namespace MicRing
         }
 
         // Runs the real DiscordSession against tools\FakeDiscord (never against Discord itself) and writes every state change.
-        public static int SessionTest(string reportPath, string seconds, string pipePrefix, string tokenUrl)
+        public static int SessionTest(string reportPath, string seconds, string pipePrefix, string tokenUrl, bool wrongSecret)
         {
             if (pipePrefix == null || tokenUrl == null || pipePrefix.StartsWith("discord", StringComparison.OrdinalIgnoreCase))
             {
@@ -277,7 +277,13 @@ namespace MicRing
             Lang.Init(settings);
             settings.ClientId = "111111111111111111";
             SecretStore secrets = SecretStore.Load();
-            if (secrets.ClientSecret.Length == 0)
+            if (wrongSecret)
+            {
+                // FakeDiscord answers the token exchange with invalid_client, as Discord does for a wrong secret.
+                secrets.ClientSecret = new string('X', 32);
+                secrets.Save();
+            }
+            else if (secrets.ClientSecret.Length == 0)
             {
                 secrets.ClientSecret = new string('S', 32);
                 secrets.Save();

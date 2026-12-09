@@ -30,7 +30,7 @@ namespace MicRing
             if (Has(args, "--session-test"))
             {
                 return Tests.SessionTest(Arg(args, "--session-test") ?? "session-test.txt", Arg(args, "--seconds"),
-                    Arg(args, "--pipe-prefix"), Arg(args, "--token-url"));
+                    Arg(args, "--pipe-prefix"), Arg(args, "--token-url"), Has(args, "--wrong-secret"));
             }
 
             Application.EnableVisualStyles();

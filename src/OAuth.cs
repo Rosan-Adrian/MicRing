@@ -118,6 +118,9 @@ namespace MicRing
                 {
                     throw new OAuthException("network", ex.Message);
                 }
+                // Read everything we need from the response before it is disposed.
+                int status = (int)response.StatusCode;
+                string statusText = response.StatusDescription;
                 string text;
                 using (response)
                 using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
@@ -133,8 +136,8 @@ namespace MicRing
                 {
                     // Not JSON (for example a Cloudflare page).
                 }
-                string code = Json.Str(error, "error") ?? ("http_" + (int)response.StatusCode);
-                string description = Json.Str(error, "error_description") ?? Json.Str(error, "message") ?? response.StatusDescription;
+                string code = Json.Str(error, "error") ?? ("http_" + status);
+                string description = Json.Str(error, "error_description") ?? Json.Str(error, "message") ?? ("HTTP " + status + " " + statusText);
                 throw new OAuthException(code, code + ": " + description);
             }
         }

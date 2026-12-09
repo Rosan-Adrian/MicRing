@@ -339,6 +339,13 @@ namespace MicRing
             catch (RpcErrorException ex)
             {
                 Log.Write("AUTHORIZE refused: " + ex.Message);
+                if (ex.Message.IndexOf("redirect_uri", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    // Discord needs exactly one redirect on the application to authorize over RPC.
+                    Reset(LinkState.NeedsAuthorize, T("Add the redirect http://localhost to your Discord app (OAuth2 → Redirects), then right-click → Authorize again",
+                        "Adaugă redirect-ul http://localhost în aplicația ta Discord (OAuth2 → Redirects), apoi clic dreapta → Reautorizează în Discord"));
+                    return false;
+                }
                 Reset(LinkState.NeedsAuthorize, T("Authorization failed: ", "Autorizarea a eșuat: ") + ex.Message);
                 return false;
             }
@@ -360,6 +367,12 @@ namespace MicRing
             catch (OAuthException ex)
             {
                 Log.Write("Token exchange failed: " + ex.Message);
+                if (ex.Error == "invalid_client")
+                {
+                    Reset(LinkState.NeedsAuthorize, T("Discord does not accept the Client Secret. Right-click → Discord app (Client ID / Secret)… and paste it again",
+                        "Discord nu acceptă Client Secret-ul. Clic dreapta → Aplicația Discord (Client ID / Secret)… și pune-l din nou"));
+                    return false;
+                }
                 Reset(LinkState.NeedsAuthorize, T("Discord refused the token exchange (check the Client Secret and the redirect http://localhost): ",
                     "Discord a refuzat schimbul de token (verifică Client Secret și redirect-ul http://localhost): ") + ex.Message);
                 return false;
