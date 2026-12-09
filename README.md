@@ -31,7 +31,7 @@ Discord only lets an app read your voice state if you authorize it, through an a
 1. Open **[discord.com/developers/applications](https://discord.com/developers/applications)** → **New Application**, any name (for example *MicRing*).
 2. **OAuth2** → **Redirects** → **Add Redirect**: `http://localhost` → **Save Changes**.
 3. Copy the **Client ID** and the **Client Secret** (*Reset Secret* if it is hidden).
-4. Start `MicRing.exe`. The first time it asks for the Client ID and Client Secret.
+4. Download `MicRing.exe` from **[Releases](../../releases/latest)** and start it. Windows may show *"Windows protected your PC"* because the EXE is not signed: click **More info → Run anyway**, or build it yourself, see below. The first time it asks for the Client ID and Client Secret.
 5. Discord shows an **Authorize** window for MicRing: click **Authorize**.
 
 That is all. The token is renewed by itself; if Discord ever forgets it, right-click the circle → **Authorize again in Discord**.
